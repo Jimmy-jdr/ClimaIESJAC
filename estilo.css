@@ -58,3 +58,17 @@ th{position:sticky;top:0;background:var(--paper)}
   .pair{gap:8px}.pair .card{padding:12px}
   .charts{gap:0}canvas{height:200px}.charts .card{padding:12px}
 }
+/* 0.3.0: avisos, plantas y mapa de calor */
+.avisos{border-left:4px solid var(--warn);padding:12px 16px}
+.avisos h2{margin:0 0 6px;font-size:16px}
+.avisos ul{list-style:none;margin:0;padding:0}
+.avisos li a{display:block;padding:6px 0;color:var(--ink);font-weight:400;text-decoration:none}
+.avisos li+li{border-top:1px solid var(--line)}
+.zona{padding:10px 15px 6px;font-size:13px;font-weight:700;color:var(--muted);background:var(--bg);border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.03em}
+.modo{margin-top:6px}
+.mapa canvas{height:auto}
+.leyenda-mapa{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.leyenda-mapa i{display:inline-block;width:22px;height:12px;border-radius:2px}
+.leyenda-mapa span:first-child{margin-right:6px}.leyenda-mapa span:nth-last-child(2){margin-left:6px}
+.leyenda-mapa .sub{flex-basis:100%;margin-top:2px}
+@media(max-width:600px){.leyenda-mapa i{width:15px}}

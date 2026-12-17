@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.2.1'
+const VERSION = '0.3.0'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -10,6 +10,9 @@ const CONFORT = { temp: [21, 25], hr: [40, 60] }
 const PERIODOS = { 6: '6 h', 24: '24 h', 48: '48 h', 168: '1 sem', 720: '1 mes' }
 const COLORES = ['#155bea', '#e56313', '#009674', '#ad50d0', '#bb3265', '#947217']
 const MAX_COMPARAR = 6
+// Avisos: valores fuera de estos márgenes en la última lectura
+const AVISO = { frio: 18, calor: 27, seco: 30, humedo: 70 }
+const SIN_ZONA = 'Otras aulas'
 
 /* ===== Formatos en horario de Madrid ===== */
 const fmt = opts => new Intl.DateTimeFormat('es-ES', { timeZone: ZONA, ...opts }).format
@@ -72,16 +75,40 @@ async function obtenerResumen() {
   return r.datos
 }
 
+/* ===== Avisos ===== */
+function calcularAvisos(lista) {
+  const salida = []
+  for (const a of lista) {
+    if (a.s.n === 2) { salida.push({ aula: a.aula, color: 'var(--bad)', texto: 'Sin señal desde las ' + hora(a.ultima) + (Date.now() - a.ultima > 864e5 ? ' del ' + fecha(a.ultima) : ''), orden: 0 }); continue }
+    if (a.s.n === 3) continue
+    if (a.temp < AVISO.frio) salida.push({ aula: a.aula, color: '#2c6fd6', texto: 'Frío: ' + num(a.temp) + ' °C (menos de ' + AVISO.frio + ' °C)', orden: 1 })
+    if (a.temp > AVISO.calor) salida.push({ aula: a.aula, color: '#e0541a', texto: 'Calor: ' + num(a.temp) + ' °C (más de ' + AVISO.calor + ' °C)', orden: 1 })
+    if (a.hr < AVISO.seco) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Aire seco: ' + num(a.hr, 0) + ' % (menos de ' + AVISO.seco + ' %)', orden: 2 })
+    if (a.hr > AVISO.humedo) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Humedad alta: ' + num(a.hr, 0) + ' % (más de ' + AVISO.humedo + ' %)', orden: 2 })
+  }
+  return salida.sort((x, y) => x.orden - y.orden || x.aula.localeCompare(y.aula, 'es'))
+}
+
 /* ===== Inicio: lista de aulas ===== */
 async function inicio(id) {
   const aulas = await obtenerResumen()
   if (id !== turno) return
   const lista = aulas.map(a => ({ ...a, s: situacion(a) }))
   const alDia = lista.filter(a => a.s.n === 0).length
+  const hayZonas = lista.some(a => a.zona)
+  const avisos = calcularAvisos(lista)
   vista.innerHTML = '<h1>Aulas</h1><p class="sub">' + alDia + ' de ' + lista.length + ' al día · Consulta ' + hora(Date.now()) + '</p>' +
-    '<div class="row"><input type="search" placeholder="Buscar aula" aria-label="Buscar aula"><select aria-label="Ordenar"><option value="aula">Por aula</option><option value="temp">Más calor</option><option value="frio">Más frío</option><option value="hr">Más humedad</option></select></div>' +
+    (avisos.length ? '<div class="card avisos"><h2>Avisos (' + avisos.length + ')</h2><ul>' + avisos.map(v =>
+      '<li><a href="#aula/' + encodeURIComponent(v.aula) + '"><i class="dot" style="background:' + v.color + '" aria-hidden="true"></i><b>' + esc(v.aula) + '</b> · ' + esc(v.texto) + '</a></li>').join('') + '</ul></div>' : '') +
+    '<div class="row"><input type="search" placeholder="Buscar aula" aria-label="Buscar aula"><select aria-label="Ordenar"><option value="aula">' + (hayZonas ? 'Por planta' : 'Por aula') + '</option><option value="temp">Más calor</option><option value="frio">Más frío</option><option value="hr">Más humedad</option></select></div>' +
     '<div class="card list"></div><a class="btn" href="#informes">↓ Informe mensual</a>'
   const caja = vista.querySelector('.list')
+  const fila = a => {
+    const sinDato = a.s.n >= 2
+    return '<a class="entry" href="#aula/' + encodeURIComponent(a.aula) + '"><span class="aula"><i class="dot" style="background:' + a.s.color + '" aria-hidden="true"></i>' + esc(a.aula) + '</span>' +
+      '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C') + '</strong><span>' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
+      '<small>' + (a.s.texto ? a.s.texto + ' ' : '') + (a.ultima ? hora(a.ultima) : '') + '</small><span aria-hidden="true">›</span></a>'
+  }
   function pintar() {
     const valor = (a, k) => a.s.n >= 2 || !Number.isFinite(a[k]) ? null : a[k]
     lista.sort((a, b) => {
@@ -93,13 +120,15 @@ async function inicio(id) {
       return orden === 'frio' ? va - vb : vb - va
     })
     const visibles = lista.filter(a => a.aula.toLowerCase().includes(filtro.toLowerCase()))
-    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span>Humedad</span><span>Lectura</span></div>' +
-      (visibles.length ? visibles.map(a => {
-        const sinDato = a.s.n >= 2
-        return '<a class="entry" href="#aula/' + encodeURIComponent(a.aula) + '"><span class="aula"><i class="dot" style="background:' + a.s.color + '" aria-hidden="true"></i>' + esc(a.aula) + '</span>' +
-          '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C') + '</strong><span>' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
-          '<small>' + (a.s.texto ? a.s.texto + ' ' : '') + (a.ultima ? hora(a.ultima) : '') + '</small><span aria-hidden="true">›</span></a>'
-      }).join('') : '<p class="vacio">' + (lista.length ? 'Ninguna aula coincide con la búsqueda.' : 'Todavía no hay aulas activas.') + '</p>')
+    let cuerpo = ''
+    if (!visibles.length) cuerpo = '<p class="vacio">' + (lista.length ? 'Ninguna aula coincide con la búsqueda.' : 'Todavía no hay aulas activas.') + '</p>'
+    else if (orden === 'aula' && hayZonas) {
+      const grupos = new Map()
+      for (const a of visibles) { const z = a.zona || SIN_ZONA; if (!grupos.has(z)) grupos.set(z, []); grupos.get(z).push(a) }
+      const zonas = [...grupos.keys()].sort((a, b) => (a === SIN_ZONA) - (b === SIN_ZONA) || a.localeCompare(b, 'es'))
+      cuerpo = zonas.map(z => '<div class="zona">' + esc(z) + '</div>' + grupos.get(z).map(fila).join('')).join('')
+    } else cuerpo = visibles.map(fila).join('')
+    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span>Humedad</span><span>Lectura</span></div>' + cuerpo
   }
   const input = vista.querySelector('input'), select = vista.querySelector('select')
   input.value = filtro; select.value = orden
@@ -291,18 +320,152 @@ async function detalle(id, aula) {
     : '<p class="vacio">Sin lecturas en este periodo.</p>'
 }
 
+/* ===== Mapa de calor ===== */
+let modoComparar = 'grafica', variableMapa = 'temp'
+const PERIODOS_MAPA = { 24: '24 h', 48: '48 h', 168: '1 sem' }
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
+const mezcla = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f))
+function escalaColor(k, v) {
+  const oscuro = matchMedia('(prefers-color-scheme: dark)').matches
+  if (k === 'temp') {
+    // Divergente: azul (frío) · neutro en 23 °C · naranja (calor)
+    const frio = hex('#2c6fd6'), neutro = hex(oscuro ? '#3b4252' : '#ece9e0'), calor = hex('#e0541a')
+    const f = Math.max(-1, Math.min(1, (v - 23) / 7))
+    return 'rgb(' + (f < 0 ? mezcla(neutro, frio, -f) : mezcla(neutro, calor, f)) + ')'
+  }
+  // Secuencial: un solo tono, de claro (seco) a oscuro (húmedo)
+  const claro = hex(oscuro ? '#1d2a44' : '#e6f0fd'), fuerte = hex(oscuro ? '#8fc2ff' : '#0b4fb3')
+  return 'rgb(' + mezcla(claro, fuerte, Math.max(0, Math.min(1, (v - 25) / 55))) + ')'
+}
+
+async function mapa(id, nombres, zonaDe) {
+  const horasMapa = PERIODOS_MAPA[periodo] ? periodo : 24
+  const caja = vista.querySelector('.charts')
+  const datos = await mapaCalor(horasMapa)
+  if (id !== turno) return
+  const filas = [...nombres].sort((a, b) => (zonaDe(a) || '~').localeCompare(zonaDe(b) || '~', 'es') || a.localeCompare(b, 'es'))
+  redibujar = () => {
+    const k = variableMapa, unidad = k === 'temp' ? '°C' : '%', dec = k === 'temp' ? 1 : 0
+    caja.innerHTML = '<div class="card mapa"><h2>' + (k === 'temp' ? 'Temperatura' : 'Humedad relativa') + ' · medias horarias</h2>' +
+      '<canvas tabindex="0" role="img"></canvas><div class="leyenda-mapa"></div><output>Toca o pasa el ratón por una casilla para ver su valor</output></div>'
+    const canvas = caja.querySelector('canvas'), out = caja.querySelector('output')
+    const css = getComputedStyle(document.body)
+    const cTexto = css.getPropertyValue('--muted').trim(), cTinta = css.getPropertyValue('--ink').trim(), cPapel = css.getPropertyValue('--paper').trim(), cLinea = css.getPropertyValue('--line').trim()
+    const hasta = Math.floor(Date.now() / 3600e3) * 3600e3, desde = hasta - (horasMapa - 1) * 3600e3
+    const m = { l: 52, r: 8, t: 8, b: 24 }, alto = 26
+    let y0 = m.t
+    const zonas = []
+    const pos = filas.map(a => {
+      const z = zonaDe(a) || ''
+      if (z && (!zonas.length || zonas[zonas.length - 1].z !== z)) { if (zonas.length) y0 += 8; zonas.push({ z, y: y0 }); y0 += 18 }
+      const y = y0; y0 += alto
+      return { a, y }
+    })
+    const w = canvas.clientWidth, h = y0 + m.b
+    canvas.style.height = h + 'px'
+    const dpr = Math.max(1, devicePixelRatio || 1)
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
+    const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr)
+    const anchoCelda = (w - m.l - m.r) / horasMapa
+    const x = t => m.l + (t - desde) / 3600e3 * anchoCelda
+    ctx.font = '600 11px system-ui, sans-serif'
+    for (const { z, y } of zonas) { ctx.fillStyle = cTexto; ctx.textAlign = 'left'; ctx.fillText(z, 0, y + 12) }
+    const indice = new Map()
+    let lo = Infinity, hi = -Infinity
+    for (const { a, y } of pos) {
+      ctx.font = '600 12px system-ui, sans-serif'; ctx.fillStyle = cTinta; ctx.textAlign = 'left'
+      ctx.fillText(a, 0, y + alto / 2 + 4)
+      ctx.fillStyle = cLinea; ctx.fillRect(m.l, y + 1, w - m.l - m.r, alto - 2)
+      ctx.fillStyle = cPapel; ctx.fillRect(m.l + 1, y + 2, w - m.l - m.r - 2, alto - 4)
+      for (const d of datos[a] || []) {
+        if (d.t < desde || !Number.isFinite(d[k])) continue
+        lo = Math.min(lo, d[k]); hi = Math.max(hi, d[k])
+        ctx.fillStyle = escalaColor(k, d[k])
+        // 1 px de separación entre casillas cuando caben
+        const sep = anchoCelda >= 6 ? 1 : 0
+        ctx.fillRect(x(d.t), y + 1, Math.max(1, anchoCelda - sep), alto - 2)
+        indice.set(a + '|' + d.t, d)
+      }
+    }
+    // Eje de horas
+    const maxMarcas = Math.max(2, Math.floor((w - m.l - m.r) / 58))
+    const paso = [1, 2, 3, 6, 12, 24, 48].find(p => horasMapa / p <= maxMarcas) || 48
+    ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cTexto
+    for (let t = desde; t <= hasta; t += 3600e3) {
+      const p = madrid(t)
+      if (paso <= 24 ? p.hour % paso : (p.hour || Math.floor(Date.UTC(p.year, p.month - 1, p.day) / 864e5) % (paso / 24))) continue
+      const xx = x(t) + anchoCelda / 2
+      if (xx < m.l + 14 || xx > w - m.r - 14) continue
+      ctx.fillText(p.hour === 0 ? dos(p.day) + '/' + dos(p.month) : dos(p.hour) + ':00', xx, h - 8)
+    }
+    const base = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    // Leyenda
+    const pasos = k === 'temp' ? [15, 17, 19, 21, 23, 25, 27, 29, 31] : [25, 35, 45, 55, 65, 75, 85]
+    caja.querySelector('.leyenda-mapa').innerHTML = '<span>' + (k === 'temp' ? 'Más frío' : 'Más seco') + '</span>' +
+      pasos.map(v => '<i style="background:' + escalaColor(k, v) + '" title="' + v + ' ' + unidad + '"></i>').join('') +
+      '<span>' + (k === 'temp' ? 'Más calor' : 'Más húmedo') + '</span><span class="sub">' + pasos[0] + '–' + pasos[pasos.length - 1] + ' ' + unidad + (k === 'temp' ? ' · neutro en 23 °C' : '') + '</span>'
+    function marcar(px, py) {
+      ctx.putImageData(base, 0, 0)
+      const fila = pos.find(p => py >= p.y && py < p.y + alto)
+      const t = desde + Math.floor((px - m.l) / anchoCelda) * 3600e3
+      const d = fila && indice.get(fila.a + '|' + t)
+      if (!fila || px < m.l) { out.textContent = ''; return }
+      ctx.strokeStyle = cTinta; ctx.lineWidth = 2
+      ctx.strokeRect(x(t), fila.y + 1, Math.max(2, anchoCelda), alto - 2)
+      out.textContent = fila.a + ' · ' + diaCorto(t) + ' de ' + hora(t) + ' a ' + hora(t + 3600e3) + ' · ' + (d ? num(d[k], dec) + ' ' + unidad : 'sin lecturas')
+    }
+    canvas.onpointermove = canvas.onpointerdown = e => marcar(e.offsetX, e.offsetY)
+    canvas.onpointerleave = () => ctx.putImageData(base, 0, 0)
+    canvas.setAttribute('aria-label', 'Mapa de calor de ' + (k === 'temp' ? 'temperatura' : 'humedad') + ' de ' + filas.length + ' aulas, ' + PERIODOS_MAPA[horasMapa] +
+      (Number.isFinite(lo) ? '. Valores de ' + num(lo, dec) + ' a ' + num(hi, dec) + ' ' + unidad : '. Sin lecturas') + '. Los datos también están en la tabla de cada aula.')
+  }
+  redibujar()
+}
+
 async function comparar(id) {
   const aulas = await obtenerResumen()
   if (id !== turno) return
+  const zonaDe = a => (aulas.find(x => x.aula === a) || {}).zona
+  if (modoComparar === 'mapa') {
+    const nombres = aulas.map(a => a.aula)
+    if (!PERIODOS_MAPA[periodo]) periodo = 24
+    vista.innerHTML = '<h1>Comparar aulas</h1>' + selectorModo() +
+      '<div class="period" role="group" aria-label="Periodo">' + Object.entries(PERIODOS_MAPA).map(([p, t]) =>
+        '<button type="button" data-p="' + p + '" class="' + (+p === periodo ? 'active' : '') + '" aria-pressed="' + (+p === periodo) + '">' + t + '</button>').join('') + '</div>' +
+      '<div class="period" role="group" aria-label="Variable">' + [['temp', 'Temperatura'], ['hr', 'Humedad']].map(([v, t]) =>
+        '<button type="button" data-v="' + v + '" class="' + (v === variableMapa ? 'active' : '') + '" aria-pressed="' + (v === variableMapa) + '">' + t + '</button>').join('') + '</div>' +
+      '<div class="charts"><p class="vacio">Cargando…</p></div>'
+    enlazarModo()
+    vista.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { periodo = +b.dataset.p; mostrar() })
+    vista.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+      variableMapa = b.dataset.v
+      vista.querySelectorAll('[data-v]').forEach(o => { o.classList.toggle('active', o === b); o.setAttribute('aria-pressed', o === b) })
+      redibujar && redibujar()
+    })
+    await mapa(id, nombres, zonaDe)
+    return
+  }
+  await compararGraficas(id, aulas)
+}
+function selectorModo() {
+  return '<div class="period modo" role="group" aria-label="Vista">' + [['grafica', 'Gráficas'], ['mapa', 'Mapa de calor']].map(([v, t]) =>
+    '<button type="button" data-modo="' + v + '" class="' + (v === modoComparar ? 'active' : '') + '" aria-pressed="' + (v === modoComparar) + '">' + t + '</button>').join('') + '</div>'
+}
+function enlazarModo() {
+  vista.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { modoComparar = b.dataset.modo; mostrar() })
+}
+
+async function compararGraficas(id, aulas) {
   const nombres = aulas.map(a => a.aula).sort((a, b) => a.localeCompare(b, 'es'))
   seleccion = new Set([...seleccion].filter(a => nombres.includes(a)))
   if (!seleccion.size) nombres.slice(0, 2).forEach(a => seleccion.add(a))
   const elegidas = nombres.filter(a => seleccion.has(a))
   const hasta = Date.now(), desde = hasta - periodo * 3600e3
-  vista.innerHTML = '<h1>Comparar aulas</h1><p class="sub">Elige hasta ' + MAX_COMPARAR + ' aulas.</p><div class="legend">' +
+  vista.innerHTML = '<h1>Comparar aulas</h1>' + selectorModo() + '<p class="sub">Elige hasta ' + MAX_COMPARAR + ' aulas.</p><div class="legend">' +
     nombres.map(a => '<label><input type="checkbox" value="' + esc(a) + '" ' + (seleccion.has(a) ? 'checked' : '') + '> ' + esc(a) + '</label>').join('') + '</div>' +
     controlesPeriodo() + '<div class="charts"><p class="vacio">Cargando…</p></div>'
   enlazarControles(id)
+  enlazarModo()
   vista.querySelectorAll('.legend input').forEach(b => b.onchange = () => {
     if (b.checked && seleccion.size >= MAX_COMPARAR) { b.checked = false; mostrarAviso('Puedes comparar hasta ' + MAX_COMPARAR + ' aulas a la vez.'); return }
     b.checked ? seleccion.add(b.value) : seleccion.delete(b.value)
@@ -406,6 +569,8 @@ function info() {
     '<p><span class="dot" style="background:var(--ok)"></span>Al día: última lectura hace ' + MIN_AL_DIA + ' min o menos.<br>' +
     '<span class="dot" style="background:var(--warn)"></span>Retraso: entre ' + MIN_AL_DIA + ' y ' + MIN_SIN_SENAL + ' min.<br>' +
     '<span class="dot" style="background:var(--bad)"></span>Sin señal: más de ' + MIN_SIN_SENAL + ' min.</p>' +
+    '<p><strong>Avisos</strong> (en la pantalla de aulas): aula sin señal, frío por debajo de ' + AVISO.frio + ' °C, calor por encima de ' + AVISO.calor + ' °C, aire seco por debajo del ' + AVISO.seco + ' % o humedad por encima del ' + AVISO.humedo + ' %, según la última lectura.</p>' +
+    '<p><strong>Mapa de calor</strong> (en Comparar): medias horarias de todas las aulas, agrupadas por planta. En temperatura, el azul es más frío y el naranja más cálido que 23 °C.</p>' +
     '<p>En 1 semana y 1 mes las gráficas muestran medias horarias. El rango orientativo de confort (21–25 °C y 40–60 % de humedad) resume las referencias del RITE; no es un límite legal.</p>' +
     '<p class="sub">Excel generado con ExcelJS (licencia MIT).</p></div>'
 }

@@ -16,6 +16,7 @@ async function resumen() {
     const filas = await pedirJSON(API + '?accion=resumen')
     const datos = filas.map(f => ({
       aula: f.aula,
+      zona: f.zona || null,
       ultima: f.ultima_lectura ? Date.parse(f.ultima_lectura) : null,
       t: f.fecha ? Date.parse(f.fecha) : null,
       temp: f.temperatura,
@@ -40,6 +41,14 @@ async function serie(aula, horas) {
     datos: (r.lecturas || []).map(l => ({ t: Date.parse(l.fecha), temp: l.temperatura, hr: l.humedad }))
       .filter(d => Number.isFinite(d.t)),
   }
+}
+
+// Medias horarias de todas las aulas activas: { aula: [{ t, temp, hr }, ...] }
+async function mapaCalor(horas) {
+  const r = await pedirJSON(API + '?' + new URLSearchParams({ accion: 'mapa', horas }))
+  const salida = {}
+  for (const [aula, filas] of Object.entries(r || {})) salida[aula] = filas.map(([t, temp, hr]) => ({ t, temp, hr }))
+  return salida
 }
 
 // Meses con datos: [{ mes: 'AAAA-MM', archivado: true/false }], el más reciente primero.
