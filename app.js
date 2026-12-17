@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.4.0'
+const VERSION = '0.4.1'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -13,17 +13,23 @@ const MAX_COMPARAR = 6
 // Avisos: valores fuera de estos márgenes en la última lectura
 const AVISO = { frio: 18, calor: 27, seco: 30, humedo: 70 }
 const SIN_ZONA = 'Otras aulas'
+// Tendencia: pendiente de la temperatura en las últimas 2 h (°C por hora), calculada en el servidor
+function datosTendencia(a) {
+  if (!Number.isFinite(a.pend) || a.s && a.s.n >= 2) return null
+  const p = a.pend
+  if (Math.abs(p) < TENDENCIA_MIN) return { flecha: '→', color: 'var(--muted)', texto: 'Estable' }
+  return p > 0
+    ? { flecha: '↑', color: '#e0541a', texto: 'Subiendo ' + num(p) + ' °C/h' }
+    : { flecha: '↓', color: '#2c6fd6', texto: 'Bajando ' + num(-p) + ' °C/h' }
+}
 function tendencia(a) {
-  if (!Number.isFinite(a.temp) || !Number.isFinite(a.temp1h)) return ''
-  const d = a.temp - a.temp1h
-  const flecha = Math.abs(d) < TENDENCIA_MIN ? '→' : d > 0 ? '↑' : '↓'
-  const texto = Math.abs(d) < TENDENCIA_MIN ? 'estable en la última hora' : (d > 0 ? 'ha subido ' : 'ha bajado ') + num(Math.abs(d)) + ' °C en la última hora'
-  return '<span class="tendencia" title="' + texto + '" aria-label="' + texto + '">' + flecha + '</span>'
+  const t = datosTendencia(a)
+  return t ? '<span class="tendencia" style="color:' + t.color + '" title="' + t.texto + '" aria-label="' + t.texto + '">' + t.flecha + '</span>' : ''
 }
 // Horario del centro (turno diurno y vespertino), de lunes a viernes
 const HORARIO = { desde: 8 * 60 + 30, hasta: 22 * 60 }
 const LABORABLES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-const TENDENCIA_MIN = 0.3   // por debajo de esta diferencia en 1 h se considera estable
+const TENDENCIA_MIN = 0.15  // °C por hora: por debajo se considera estable
 
 /* ===== Tema claro / oscuro ===== */
 const esOscuro = () => {
@@ -347,7 +353,7 @@ async function detalle(id, aula) {
   const actual = info && est.n < 2 ? info : null
   vista.innerHTML = '<a href="#inicio">‹ Aulas</a><div class="titulo-aula"><h1>Aula ' + esc(aula) + '</h1><button type="button" id="compartir">Compartir</button></div>' +
     '<p class="sub">' + (info && info.ultima ? 'Última lectura · ' + fecha(info.ultima) + ' ' + hora(info.ultima) + ' (' + hace(Date.now() - info.ultima) + ')' + (est.texto ? ' · ' + est.texto : '') : 'Sin lecturas todavía') + '</p>' +
-    '<div class="pair"><div class="card">Temperatura<b>' + (actual ? num(actual.temp) + ' °C' : '—') + '</b></div><div class="card">Humedad<b>' + (actual ? num(actual.hr, 0) + ' %' : '—') + '</b></div></div>' +
+    '<div class="pair"><div class="card">Temperatura<b>' + (actual ? num(actual.temp) + ' °C' : '—') + '</b>' + (actual && datosTendencia(actual) ? '<small>' + datosTendencia(actual).flecha + ' ' + datosTendencia(actual).texto + '</small>' : '') + '</div><div class="card">Humedad<b>' + (actual ? num(actual.hr, 0) + ' %' : '—') + '</b></div></div>' +
     controlesPeriodo() + '<div class="charts"></div>' +
     '<details><summary>Ver los datos en tabla</summary><div class="scroll"></div></details>'
   enlazarControles(id)
@@ -622,7 +628,7 @@ function info() {
     '<p><span class="dot" style="background:var(--ok)"></span>Al día: última lectura hace ' + MIN_AL_DIA + ' min o menos.<br>' +
     '<span class="dot" style="background:var(--warn)"></span>Retraso: entre ' + MIN_AL_DIA + ' y ' + MIN_SIN_SENAL + ' min.<br>' +
     '<span class="dot" style="background:var(--bad)"></span>Sin señal: más de ' + MIN_SIN_SENAL + ' min.</p>' +
-    '<p><strong>Tendencia</strong>: la flecha junto a la temperatura indica si ha subido (↑), bajado (↓) o se ha mantenido (→) respecto a hace una hora.</p>' +
+    '<p><strong>Tendencia</strong>: la flecha junto a la temperatura indica si está subiendo (↑), bajando (↓) o estable (→). Se calcula con todas las lecturas de las últimas 2 horas; se considera estable si cambia menos de 0,15 °C por hora.</p>' +
     '<p><strong>Horario del centro</strong>: al marcar «Mostrar confort y horario del centro», las gráficas sombrean de 8:30 a 22:00 de lunes a viernes.</p>' +
     '<p><strong>Avisos</strong> (en la pantalla de aulas): aula sin señal, frío por debajo de ' + AVISO.frio + ' °C, calor por encima de ' + AVISO.calor + ' °C, aire seco por debajo del ' + AVISO.seco + ' % o humedad por encima del ' + AVISO.humedo + ' %, según la última lectura.</p>' +
     '<p><strong>Mapa de calor</strong> (en Comparar): medias horarias de todas las aulas, agrupadas por planta. En temperatura, el azul es más frío y el naranja más cálido que 23 °C.</p>' +

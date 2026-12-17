@@ -21,6 +21,7 @@ async function resumen() {
       t: f.fecha ? Date.parse(f.fecha) : null,
       temp: f.temperatura,
       temp1h: f.temperatura_1h ?? null,
+      pend: f.tendencia ?? null,   // °C por hora (últimas 2 h)
       hr: f.humedad,
     }))
     try { localStorage.setItem(GUARDADO, JSON.stringify({ cuando: Date.now(), datos })) } catch {}

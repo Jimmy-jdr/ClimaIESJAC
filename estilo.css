@@ -89,3 +89,4 @@ details.avisos ul{padding:0 16px 8px}
 .consejo button{margin-left:auto;padding:2px 10px;font-size:18px;line-height:1}
 .tema{display:flex;margin-top:8px}.tema button{flex:1;margin:0;border-radius:0;font-size:14px}
 .tema button:first-child{border-radius:10px 0 0 10px}.tema button:last-child{border-radius:0 10px 10px 0}.tema button+button{border-left:0}
+.pair{align-items:stretch}.pair small{display:block;margin-top:2px}
