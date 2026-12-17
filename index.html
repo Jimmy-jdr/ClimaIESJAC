@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#153ee8">
+<meta name="description" content="Temperatura y humedad de las aulas del IES Juan Antonio Castro, en tiempo real.">
+<title>Clima de las aulas · IES Juan Antonio Castro</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="iconos/favicon.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Clima JAC">
+<link rel="stylesheet" href="estilo.css?v=0.2.0">
+</head>
+<body>
+<header class="cab">
+  <img src="ies.png" alt="IES Juan Antonio Castro" width="146" height="38">
+  <strong>Clima de las aulas</strong>
+  <button id="refresh" type="button" aria-label="Actualizar datos" title="Actualizar">↻</button>
+</header>
+<nav aria-label="Secciones">
+  <a href="#inicio">Aulas</a>
+  <a href="#comparar">Comparar</a>
+  <a href="#informes">Informes</a>
+  <a href="#info">Info</a>
+</nav>
+<main>
+  <div id="aviso" class="aviso" role="status" hidden></div>
+  <section id="vista" aria-live="polite"></section>
+</main>
+<noscript>Esta aplicación necesita JavaScript.</noscript>
+<script src="datos.js?v=0.2.0"></script>
+<script src="app.js?v=0.2.0"></script>
+</body>
+</html>

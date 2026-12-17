@@ -1,0 +1,16 @@
+{
+  "name": "Clima de las aulas · IES Juan Antonio Castro",
+  "short_name": "Clima JAC",
+  "description": "Temperatura y humedad de las aulas del IES Juan Antonio Castro.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#153ee8",
+  "background_color": "#f4f7fc",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

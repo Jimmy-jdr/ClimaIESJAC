@@ -1,0 +1,27 @@
+# Clima de las aulas · IES Juan Antonio Castro
+
+Aplicación web instalable (PWA) que muestra la temperatura y la humedad de las aulas del IES Juan Antonio Castro.
+
+Cada aula tiene una estación con un ESP32 y un sensor DHT22 que envía una lectura cada 15 minutos a Supabase. La app solo lee datos públicos de las funciones de Supabase: **no contiene ninguna clave**.
+
+## Funciones
+
+- **Aulas**: lista con la última lectura y el estado de cada aula (al día, retraso, sin señal), con búsqueda y orden.
+- **Detalle**: gráficas de temperatura y humedad de 6 h a 1 mes, con tabla de datos.
+- **Comparar**: hasta 6 aulas en la misma gráfica.
+- **Informes**: Excel mensual (resumen y una hoja por aula) o CSV.
+
+## Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `index.html`, `estilo.css`, `app.js` | Interfaz |
+| `datos.js` | Conexión con Supabase (`dynamic-processor` y `exportar`) |
+| `sw.js` | Funcionamiento sin conexión e instalación |
+| `excel.js` | ExcelJS (licencia MIT, ver `LICENSE-ExcelJS.txt`); solo se carga al generar un informe |
+| `iconos/` | Iconos de la app |
+
+## Publicar una versión nueva
+
+1. Cambia el número de versión en `app.js` (`VERSION`), en `sw.js` (`VERSION` y los `?v=`) y en los `?v=` de `index.html`.
+2. Sube los cambios a la rama `main`. GitHub Pages publica en uno o dos minutos.
