@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.3.0'
+const VERSION = '0.4.0'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -13,16 +13,40 @@ const MAX_COMPARAR = 6
 // Avisos: valores fuera de estos márgenes en la última lectura
 const AVISO = { frio: 18, calor: 27, seco: 30, humedo: 70 }
 const SIN_ZONA = 'Otras aulas'
+function tendencia(a) {
+  if (!Number.isFinite(a.temp) || !Number.isFinite(a.temp1h)) return ''
+  const d = a.temp - a.temp1h
+  const flecha = Math.abs(d) < TENDENCIA_MIN ? '→' : d > 0 ? '↑' : '↓'
+  const texto = Math.abs(d) < TENDENCIA_MIN ? 'estable en la última hora' : (d > 0 ? 'ha subido ' : 'ha bajado ') + num(Math.abs(d)) + ' °C en la última hora'
+  return '<span class="tendencia" title="' + texto + '" aria-label="' + texto + '">' + flecha + '</span>'
+}
+// Horario del centro (turno diurno y vespertino), de lunes a viernes
+const HORARIO = { desde: 8 * 60 + 30, hasta: 22 * 60 }
+const LABORABLES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+const TENDENCIA_MIN = 0.3   // por debajo de esta diferencia en 1 h se considera estable
+
+/* ===== Tema claro / oscuro ===== */
+const esOscuro = () => {
+  const t = document.documentElement.dataset.tema
+  return t ? t === 'oscuro' : matchMedia('(prefers-color-scheme: dark)').matches
+}
+function ponerTema(t) {
+  if (t === 'auto') { delete document.documentElement.dataset.tema; try { localStorage.removeItem('climajac-tema') } catch {} }
+  else { document.documentElement.dataset.tema = t; try { localStorage.setItem('climajac-tema', t) } catch {} }
+  document.querySelector('meta[name=theme-color]').content = esOscuro() ? '#0e1420' : '#153ee8'
+  redibujar && redibujar()
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!document.documentElement.dataset.tema) ponerTema('auto') })
 
 /* ===== Formatos en horario de Madrid ===== */
 const fmt = opts => new Intl.DateTimeFormat('es-ES', { timeZone: ZONA, ...opts }).format
 const hora = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const fecha = fmt({ day: '2-digit', month: '2-digit', year: 'numeric' })
 const diaCorto = fmt({ weekday: 'short', day: '2-digit', month: '2-digit' })
-const partes = new Intl.DateTimeFormat('en-GB', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+const partes = new Intl.DateTimeFormat('en-GB', { timeZone: ZONA, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 function madrid(ms) {
   const o = {}
-  for (const p of partes.formatToParts(ms)) o[p.type] = +p.value
+  for (const p of partes.formatToParts(ms)) o[p.type] = p.type === 'weekday' ? p.value : +p.value
   return o
 }
 const dos = n => String(n).padStart(2, '0')
@@ -76,6 +100,12 @@ async function obtenerResumen() {
 }
 
 /* ===== Avisos ===== */
+let avisosAbiertos = false
+function resumenAvisos(avisos) {
+  const tipos = {}
+  for (const v of avisos) { const t = v.texto.split(':')[0].replace(/ desde.*/, ''); tipos[t] = (tipos[t] || 0) + 1 }
+  return Object.entries(tipos).map(([t, n]) => (n > 1 ? n + ' × ' : '') + t.toLowerCase()).join(', ')
+}
 function calcularAvisos(lista) {
   const salida = []
   for (const a of lista) {
@@ -98,15 +128,19 @@ async function inicio(id) {
   const hayZonas = lista.some(a => a.zona)
   const avisos = calcularAvisos(lista)
   vista.innerHTML = '<h1>Aulas</h1><p class="sub">' + alDia + ' de ' + lista.length + ' al día · Consulta ' + hora(Date.now()) + '</p>' +
-    (avisos.length ? '<div class="card avisos"><h2>Avisos (' + avisos.length + ')</h2><ul>' + avisos.map(v =>
-      '<li><a href="#aula/' + encodeURIComponent(v.aula) + '"><i class="dot" style="background:' + v.color + '" aria-hidden="true"></i><b>' + esc(v.aula) + '</b> · ' + esc(v.texto) + '</a></li>').join('') + '</ul></div>' : '') +
+    consejoInstalar() +
+    (avisos.length ? '<details class="card avisos"' + (avisosAbiertos ? ' open' : '') + '><summary>' + avisos.length + (avisos.length === 1 ? ' aviso' : ' avisos') + ' <span>· ' + resumenAvisos(avisos) + '</span></summary><ul>' + avisos.map(v =>
+      '<li><a href="#aula/' + encodeURIComponent(v.aula) + '"><i class="dot" style="background:' + v.color + '" aria-hidden="true"></i><b>' + esc(v.aula) + '</b> · ' + esc(v.texto) + '</a></li>').join('') + '</ul></details>' : '') +
     '<div class="row"><input type="search" placeholder="Buscar aula" aria-label="Buscar aula"><select aria-label="Ordenar"><option value="aula">' + (hayZonas ? 'Por planta' : 'Por aula') + '</option><option value="temp">Más calor</option><option value="frio">Más frío</option><option value="hr">Más humedad</option></select></div>' +
     '<div class="card list"></div><a class="btn" href="#informes">↓ Informe mensual</a>'
   const caja = vista.querySelector('.list')
+  const plegable = vista.querySelector('details.avisos')
+  if (plegable) plegable.ontoggle = () => { avisosAbiertos = plegable.open }
+  enlazarConsejo()
   const fila = a => {
     const sinDato = a.s.n >= 2
     return '<a class="entry" href="#aula/' + encodeURIComponent(a.aula) + '"><span class="aula"><i class="dot" style="background:' + a.s.color + '" aria-hidden="true"></i>' + esc(a.aula) + '</span>' +
-      '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C') + '</strong><span>' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
+      '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C' + tendencia(a)) + '</strong><span>' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
       '<small>' + (a.s.texto ? a.s.texto + ' ' : '') + (a.ultima ? hora(a.ultima) : '') + '</small><span aria-hidden="true">›</span></a>'
   }
   function pintar() {
@@ -196,6 +230,16 @@ function grafica(k, series, desde, hasta, agregado) {
     const [b0, b1] = CONFORT[k]
     ctx.fillStyle = css.getPropertyValue('--band').trim()
     ctx.fillRect(m.l, y(b1), w - m.l - m.r, y(b0) - y(b1))
+    // Horario del centro: franja suave de 8:30 a 22:00, de lunes a viernes
+    ctx.fillStyle = esOscuro() ? 'rgba(148,186,255,.09)' : 'rgba(21,62,232,.06)'
+    const paso = 15 * 60e3
+    let inicio = null
+    for (let t = Math.floor(desde / paso) * paso; t <= hasta + paso; t += paso) {
+      const p = madrid(t), min = p.hour * 60 + p.minute
+      const dentro = t <= hasta && LABORABLES.includes(p.weekday) && min >= HORARIO.desde && min < HORARIO.hasta
+      if (dentro && inicio === null) inicio = Math.max(t, desde)
+      if (!dentro && inicio !== null) { ctx.fillRect(x(inicio), m.t, x(Math.min(t, hasta)) - x(inicio), h - m.t - m.b); inicio = null }
+    }
   }
   // Rejilla horizontal y eje Y
   ctx.textAlign = 'right'
@@ -286,7 +330,7 @@ function graficas(series, desde, hasta, agregado) {
 function controlesPeriodo() {
   return '<div class="period" role="group" aria-label="Periodo">' + Object.entries(PERIODOS).map(([p, t]) =>
     '<button type="button" data-p="' + p + '" class="' + (+p === periodo ? 'active' : '') + '" aria-pressed="' + (+p === periodo) + '">' + t + '</button>').join('') + '</div>' +
-    '<label><input id="confort" type="checkbox" ' + (confort ? 'checked' : '') + '> Mostrar rango orientativo de confort</label>' +
+    '<label><input id="confort" type="checkbox" ' + (confort ? 'checked' : '') + '> Mostrar confort y horario del centro</label>' +
     (periodo > 72 ? '<p class="sub">Medias horarias calculadas en el servidor.</p>' : '')
 }
 function enlazarControles(id) {
@@ -301,12 +345,13 @@ async function detalle(id, aula) {
   const info = ultimoResumen.find(a => a.aula === aula)
   const est = info ? situacion(info) : { n: 3, texto: 'Sin datos' }
   const actual = info && est.n < 2 ? info : null
-  vista.innerHTML = '<a href="#inicio">‹ Aulas</a><h1>Aula ' + esc(aula) + '</h1>' +
+  vista.innerHTML = '<a href="#inicio">‹ Aulas</a><div class="titulo-aula"><h1>Aula ' + esc(aula) + '</h1><button type="button" id="compartir">Compartir</button></div>' +
     '<p class="sub">' + (info && info.ultima ? 'Última lectura · ' + fecha(info.ultima) + ' ' + hora(info.ultima) + ' (' + hace(Date.now() - info.ultima) + ')' + (est.texto ? ' · ' + est.texto : '') : 'Sin lecturas todavía') + '</p>' +
     '<div class="pair"><div class="card">Temperatura<b>' + (actual ? num(actual.temp) + ' °C' : '—') + '</b></div><div class="card">Humedad<b>' + (actual ? num(actual.hr, 0) + ' %' : '—') + '</b></div></div>' +
     controlesPeriodo() + '<div class="charts"></div>' +
     '<details><summary>Ver los datos en tabla</summary><div class="scroll"></div></details>'
   enlazarControles(id)
+  vista.querySelector('#compartir').onclick = e => compartir(aula, e.currentTarget)
   s.color = null; s.puntos = s.datos
   redibujar = () => {
     vista.querySelector('.charts').replaceChildren()
@@ -326,7 +371,7 @@ const PERIODOS_MAPA = { 24: '24 h', 48: '48 h', 168: '1 sem' }
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
 const mezcla = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f))
 function escalaColor(k, v) {
-  const oscuro = matchMedia('(prefers-color-scheme: dark)').matches
+  const oscuro = esOscuro()
   if (k === 'temp') {
     // Divergente: azul (frío) · neutro en 23 °C · naranja (calor)
     const frio = hex('#2c6fd6'), neutro = hex(oscuro ? '#3b4252' : '#ece9e0'), calor = hex('#e0541a')
@@ -564,15 +609,69 @@ async function informes(id) {
 }
 
 function info() {
+  setTimeout(() => vista.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => {
+    ponerTema(b.dataset.tema)
+    vista.querySelectorAll('[data-tema]').forEach(o => { o.classList.toggle('active', o === b); o.setAttribute('aria-pressed', o === b) })
+  }))
   vista.innerHTML = '<h1>Acerca de</h1><div class="card"><p><strong>Clima de las aulas</strong> · IES Juan Antonio Castro</p><p class="sub">Versión ' + VERSION + '</p>' +
+    '<h2>Apariencia</h2><div class="tema" role="group" aria-label="Apariencia">' + [['auto', 'Automática'], ['claro', 'Clara'], ['oscuro', 'Oscura']].map(([v, t]) => {
+      const actual = document.documentElement.dataset.tema || 'auto'
+      return '<button type="button" data-tema="' + v + '" class="' + (v === actual ? 'active' : '') + '" aria-pressed="' + (v === actual) + '">' + t + '</button>'
+    }).join('') + '</div><p class="sub">Automática sigue el modo claro u oscuro del dispositivo.</p>' +
     '<p>Cada aula tiene una estación con un ESP32 y un sensor DHT22 que envía la temperatura y la humedad cada 15 minutos. Las horas se muestran en horario de Madrid.</p>' +
     '<p><span class="dot" style="background:var(--ok)"></span>Al día: última lectura hace ' + MIN_AL_DIA + ' min o menos.<br>' +
     '<span class="dot" style="background:var(--warn)"></span>Retraso: entre ' + MIN_AL_DIA + ' y ' + MIN_SIN_SENAL + ' min.<br>' +
     '<span class="dot" style="background:var(--bad)"></span>Sin señal: más de ' + MIN_SIN_SENAL + ' min.</p>' +
+    '<p><strong>Tendencia</strong>: la flecha junto a la temperatura indica si ha subido (↑), bajado (↓) o se ha mantenido (→) respecto a hace una hora.</p>' +
+    '<p><strong>Horario del centro</strong>: al marcar «Mostrar confort y horario del centro», las gráficas sombrean de 8:30 a 22:00 de lunes a viernes.</p>' +
     '<p><strong>Avisos</strong> (en la pantalla de aulas): aula sin señal, frío por debajo de ' + AVISO.frio + ' °C, calor por encima de ' + AVISO.calor + ' °C, aire seco por debajo del ' + AVISO.seco + ' % o humedad por encima del ' + AVISO.humedo + ' %, según la última lectura.</p>' +
     '<p><strong>Mapa de calor</strong> (en Comparar): medias horarias de todas las aulas, agrupadas por planta. En temperatura, el azul es más frío y el naranja más cálido que 23 °C.</p>' +
     '<p>En 1 semana y 1 mes las gráficas muestran medias horarias. El rango orientativo de confort (21–25 °C y 40–60 % de humedad) resume las referencias del RITE; no es un límite legal.</p>' +
     '<p class="sub">Excel generado con ExcelJS (licencia MIT).</p></div>'
+}
+
+/* ===== Compartir un aula ===== */
+async function compartir(aula, boton) {
+  const url = location.origin + location.pathname + '#aula/' + encodeURIComponent(aula)
+  const datos = { title: 'Aula ' + aula + ' · Clima de las aulas', text: 'Temperatura y humedad del aula ' + aula, url }
+  try {
+    if (navigator.share) { await navigator.share(datos); return }
+    await navigator.clipboard.writeText(url)
+    boton.textContent = 'Enlace copiado'
+    setTimeout(() => { boton.textContent = 'Compartir' }, 2500)
+  } catch (e) {
+    if (e && e.name === 'AbortError') return
+    prompt('Copia el enlace del aula:', url)
+  }
+}
+
+/* ===== Instalar la app ===== */
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+let avisoInstalar = null
+const botonInstalar = document.querySelector('#instalar')
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault()
+  avisoInstalar = e
+  botonInstalar.hidden = instalada()
+})
+botonInstalar.onclick = async () => {
+  if (!avisoInstalar) return
+  avisoInstalar.prompt()
+  await avisoInstalar.userChoice
+  avisoInstalar = null
+  botonInstalar.hidden = true
+}
+window.addEventListener('appinstalled', () => { botonInstalar.hidden = true })
+function consejoInstalar() {
+  let visto = false
+  try { visto = localStorage.getItem('climajac-consejo-ios') === '1' } catch {}
+  if (!esIOS || instalada() || visto) return ''
+  return '<div class="consejo" role="note"><span>📲 Para instalar la app: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>.</span><button type="button" aria-label="Cerrar este consejo">×</button></div>'
+}
+function enlazarConsejo() {
+  const b = vista.querySelector('.consejo button')
+  if (b) b.onclick = () => { try { localStorage.setItem('climajac-consejo-ios', '1') } catch {} ; b.parentElement.remove() }
 }
 
 /* ===== Navegación ===== */

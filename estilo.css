@@ -1,5 +1,7 @@
 :root{color-scheme:light dark;--bg:#f4f7fc;--paper:#fff;--ink:#0b1c42;--muted:#52647c;--line:#dce4ef;--blue:#153ee8;--blue-ink:#153ee8;--ok:#14ad67;--warn:#ee9a17;--bad:#cf4141;--warn-bg:#fff0c8;--warn-ink:#86500a;--band:#22b37e26}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1420;--paper:#182336;--ink:#f4f7ff;--muted:#bdcbe2;--line:#35435c;--blue-ink:#94baff;--warn-bg:#3a2c0e;--warn-ink:#ffd27a;--band:#22b37e33}}
+:root[data-tema=oscuro]{color-scheme:dark;--bg:#0e1420;--paper:#182336;--ink:#f4f7ff;--muted:#bdcbe2;--line:#35435c;--blue-ink:#94baff;--warn-bg:#3a2c0e;--warn-ink:#ffd27a;--band:#22b37e33}
+:root[data-tema=claro]{color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-tema=claro]){--bg:#0e1420;--paper:#182336;--ink:#f4f7ff;--muted:#bdcbe2;--line:#35435c;--blue-ink:#94baff;--warn-bg:#3a2c0e;--warn-ink:#ffd27a;--band:#22b37e33}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding-bottom:env(safe-area-inset-bottom)}
 .cab,nav,main{max-width:1060px;margin:auto;padding:16px}
@@ -72,3 +74,18 @@ th{position:sticky;top:0;background:var(--paper)}
 .leyenda-mapa span:first-child{margin-right:6px}.leyenda-mapa span:nth-last-child(2){margin-left:6px}
 .leyenda-mapa .sub{flex-basis:100%;margin-top:2px}
 @media(max-width:600px){.leyenda-mapa i{width:15px}}
+/* 0.4.0 */
+.tendencia{font-size:13px;font-weight:600;margin-left:4px;color:var(--muted)}
+details.avisos{padding:0;border-left:4px solid var(--warn)}
+details.avisos summary{padding:12px 16px;font-weight:650;list-style-position:inside}
+details.avisos summary span{font-weight:400;color:var(--muted)}
+details.avisos ul{padding:0 16px 8px}
+.titulo-aula{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.titulo-aula button{padding:8px 12px;font-size:14px}
+#instalar{margin-left:auto;font-size:14px;padding:8px 12px;background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+#instalar:not([hidden])+#refresh{margin-left:0}
+[hidden]{display:none!important}
+.consejo{display:flex;gap:10px;align-items:flex-start;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.consejo button{margin-left:auto;padding:2px 10px;font-size:18px;line-height:1}
+.tema{display:flex;margin-top:8px}.tema button{flex:1;margin:0;border-radius:0;font-size:14px}
+.tema button:first-child{border-radius:10px 0 0 10px}.tema button:last-child{border-radius:0 10px 10px 0}.tema button+button{border-left:0}

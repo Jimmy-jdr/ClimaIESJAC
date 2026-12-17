@@ -12,12 +12,14 @@
 <link rel="icon" type="image/png" sizes="64x64" href="iconos/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="iconos/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Clima JAC">
-<link rel="stylesheet" href="estilo.css?v=0.3.0">
+<script>try{var t=localStorage.getItem("climajac-tema");if(t)document.documentElement.dataset.tema=t}catch(e){}</script>
+<link rel="stylesheet" href="estilo.css?v=0.4.0">
 </head>
 <body>
 <header class="cab">
   <img src="ies.png" alt="IES Juan Antonio Castro" width="146" height="38">
   <strong>Clima de las aulas</strong>
+  <button id="instalar" type="button" hidden>Instalar</button>
   <button id="refresh" type="button" aria-label="Actualizar datos" title="Actualizar">↻</button>
 </header>
 <nav aria-label="Secciones">
@@ -31,7 +33,7 @@
   <section id="vista" aria-live="polite"></section>
 </main>
 <noscript>Esta aplicación necesita JavaScript.</noscript>
-<script src="datos.js?v=0.3.0"></script>
-<script src="app.js?v=0.3.0"></script>
+<script src="datos.js?v=0.4.0"></script>
+<script src="app.js?v=0.4.0"></script>
 </body>
 </html>
