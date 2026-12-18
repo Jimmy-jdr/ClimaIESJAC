@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.4.1'
+const VERSION = '0.5.0'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -70,9 +70,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 /* ===== Estado ===== */
 let periodo = 24, confort = false, orden = 'aula', filtro = ''
-let seleccion = new Set()
-try { seleccion = new Set(JSON.parse(localStorage.getItem('climajac-comparar')) || []) } catch {}
+let seleccion = null   // null = todavía no se ha elegido nada (se proponen las dos primeras)
+try { const g = localStorage.getItem('climajac-comparar'); if (g) seleccion = new Set(JSON.parse(g)) } catch {}
 let ultimoResumen = []
+let refEstado = null      // hora de referencia del estado: la de la copia guardada si no hay conexión
 let redibujar = null
 let turno = 0
 const vista = document.querySelector('#vista')
@@ -80,7 +81,7 @@ const aviso = document.querySelector('#aviso')
 
 function situacion(a) {
   if (!a.ultima) return { n: 3, texto: 'Sin datos', color: 'var(--muted)' }
-  const edad = (Date.now() - a.ultima) / 60000
+  const edad = ((refEstado || Date.now()) - a.ultima) / 60000
   if (edad <= MIN_AL_DIA) return { n: 0, texto: '', color: 'var(--ok)' }
   if (edad <= MIN_SIN_SENAL) return { n: 1, texto: 'Retraso', color: 'var(--warn)' }
   return { n: 2, texto: 'Sin señal', color: 'var(--bad)' }
@@ -100,6 +101,7 @@ function mostrarAviso(texto, reintentar) {
 async function obtenerResumen() {
   const r = await resumen()
   ultimoResumen = r.datos
+  refEstado = r.copia || null
   if (r.copia) mostrarAviso('Sin conexión con el servidor. Se muestran los datos guardados de las ' + hora(r.copia) + ' del ' + fecha(r.copia) + '.', true)
   else mostrarAviso('')
   return r.datos
@@ -115,12 +117,12 @@ function resumenAvisos(avisos) {
 function calcularAvisos(lista) {
   const salida = []
   for (const a of lista) {
-    if (a.s.n === 2) { salida.push({ aula: a.aula, color: 'var(--bad)', texto: 'Sin señal desde las ' + hora(a.ultima) + (Date.now() - a.ultima > 864e5 ? ' del ' + fecha(a.ultima) : ''), orden: 0 }); continue }
+    if (a.s.n === 2) { salida.push({ aula: a.aula, color: 'var(--bad)', texto: 'Sin señal desde las ' + hora(a.ultima) + ((refEstado || Date.now()) - a.ultima > 864e5 ? ' del ' + fecha(a.ultima) : ''), orden: 0 }); continue }
     if (a.s.n === 3) continue
-    if (a.temp < AVISO.frio) salida.push({ aula: a.aula, color: '#2c6fd6', texto: 'Frío: ' + num(a.temp) + ' °C (menos de ' + AVISO.frio + ' °C)', orden: 1 })
-    if (a.temp > AVISO.calor) salida.push({ aula: a.aula, color: '#e0541a', texto: 'Calor: ' + num(a.temp) + ' °C (más de ' + AVISO.calor + ' °C)', orden: 1 })
-    if (a.hr < AVISO.seco) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Aire seco: ' + num(a.hr, 0) + ' % (menos de ' + AVISO.seco + ' %)', orden: 2 })
-    if (a.hr > AVISO.humedo) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Humedad alta: ' + num(a.hr, 0) + ' % (más de ' + AVISO.humedo + ' %)', orden: 2 })
+    if (Number.isFinite(a.temp) && a.temp < AVISO.frio) salida.push({ aula: a.aula, color: '#2c6fd6', texto: 'Frío: ' + num(a.temp) + ' °C (menos de ' + AVISO.frio + ' °C)', orden: 1 })
+    if (Number.isFinite(a.temp) && a.temp > AVISO.calor) salida.push({ aula: a.aula, color: '#e0541a', texto: 'Calor: ' + num(a.temp) + ' °C (más de ' + AVISO.calor + ' °C)', orden: 1 })
+    if (Number.isFinite(a.hr) && a.hr < AVISO.seco) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Aire seco: ' + num(a.hr, 0) + ' % (menos de ' + AVISO.seco + ' %)', orden: 2 })
+    if (Number.isFinite(a.hr) && a.hr > AVISO.humedo) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Humedad alta: ' + num(a.hr, 0) + ' % (más de ' + AVISO.humedo + ' %)', orden: 2 })
   }
   return salida.sort((x, y) => x.orden - y.orden || x.aula.localeCompare(y.aula, 'es'))
 }
@@ -146,7 +148,7 @@ async function inicio(id) {
   const fila = a => {
     const sinDato = a.s.n >= 2
     return '<a class="entry" href="#aula/' + encodeURIComponent(a.aula) + '"><span class="aula"><i class="dot" style="background:' + a.s.color + '" aria-hidden="true"></i>' + esc(a.aula) + '</span>' +
-      '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C' + tendencia(a)) + '</strong><span>' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
+      '<strong>' + (sinDato ? '—' : num(a.temp) + ' °C') + '</strong><span class="col-tend">' + (sinDato ? '' : tendencia(a)) + '</span><span class="col-hr">' + (sinDato ? '—' : num(a.hr, 0) + ' %') + '</span>' +
       '<small>' + (a.s.texto ? a.s.texto + ' ' : '') + (a.ultima ? hora(a.ultima) : '') + '</small><span aria-hidden="true">›</span></a>'
   }
   function pintar() {
@@ -168,7 +170,7 @@ async function inicio(id) {
       const zonas = [...grupos.keys()].sort((a, b) => (a === SIN_ZONA) - (b === SIN_ZONA) || a.localeCompare(b, 'es'))
       cuerpo = zonas.map(z => '<div class="zona">' + esc(z) + '</div>' + grupos.get(z).map(fila).join('')).join('')
     } else cuerpo = visibles.map(fila).join('')
-    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span>Humedad</span><span>Lectura</span></div>' + cuerpo
+    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span class="col-tend" title="Tendencia de las últimas 2 h">Tend.</span><span class="col-hr"><span class="largo">Humedad</span><span class="corto" aria-hidden="true">Hum.</span></span><span>Lectura</span></div>' + cuerpo
   }
   const input = vista.querySelector('input'), select = vista.querySelector('select')
   input.value = filtro; select.value = orden
@@ -346,13 +348,13 @@ function enlazarControles(id) {
 
 async function detalle(id, aula) {
   const hasta = Date.now(), desde = hasta - periodo * 3600e3
-  const [s] = await Promise.all([serie(aula, periodo), ultimoResumen.length ? null : obtenerResumen()])
+  const [s] = await Promise.all([serie(aula, periodo), obtenerResumen().catch(() => null)])
   if (id !== turno) return
   const info = ultimoResumen.find(a => a.aula === aula)
   const est = info ? situacion(info) : { n: 3, texto: 'Sin datos' }
   const actual = info && est.n < 2 ? info : null
   vista.innerHTML = '<a href="#inicio">‹ Aulas</a><div class="titulo-aula"><h1>Aula ' + esc(aula) + '</h1><button type="button" id="compartir">Compartir</button></div>' +
-    '<p class="sub">' + (info && info.ultima ? 'Última lectura · ' + fecha(info.ultima) + ' ' + hora(info.ultima) + ' (' + hace(Date.now() - info.ultima) + ')' + (est.texto ? ' · ' + est.texto : '') : 'Sin lecturas todavía') + '</p>' +
+    '<p class="sub">' + (info && info.ultima ? 'Última lectura · ' + fecha(info.ultima) + ' ' + hora(info.ultima) + ' (' + hace((refEstado || Date.now()) - info.ultima) + ')' + (est.texto ? ' · ' + est.texto : '') : 'Sin lecturas todavía') + '</p>' +
     '<div class="pair"><div class="card">Temperatura<b>' + (actual ? num(actual.temp) + ' °C' : '—') + '</b>' + (actual && datosTendencia(actual) ? '<small>' + datosTendencia(actual).flecha + ' ' + datosTendencia(actual).texto + '</small>' : '') + '</div><div class="card">Humedad<b>' + (actual ? num(actual.hr, 0) + ' %' : '—') + '</b></div></div>' +
     controlesPeriodo() + '<div class="charts"></div>' +
     '<details><summary>Ver los datos en tabla</summary><div class="scroll"></div></details>'
@@ -508,8 +510,7 @@ function enlazarModo() {
 
 async function compararGraficas(id, aulas) {
   const nombres = aulas.map(a => a.aula).sort((a, b) => a.localeCompare(b, 'es'))
-  seleccion = new Set([...seleccion].filter(a => nombres.includes(a)))
-  if (!seleccion.size) nombres.slice(0, 2).forEach(a => seleccion.add(a))
+  seleccion = seleccion ? new Set([...seleccion].filter(a => nombres.includes(a))) : new Set(nombres.slice(0, 2))
   const elegidas = nombres.filter(a => seleccion.has(a))
   const hasta = Date.now(), desde = hasta - periodo * 3600e3
   vista.innerHTML = '<h1>Comparar aulas</h1>' + selectorModo() + '<p class="sub">Elige hasta ' + MAX_COMPARAR + ' aulas.</p><div class="legend">' +
@@ -684,7 +685,8 @@ function enlazarConsejo() {
 async function mostrar() {
   const id = ++turno
   redibujar = null
-  const ruta = decodeURIComponent(location.hash.slice(1)) || 'inicio'
+  let ruta = 'inicio'
+  try { ruta = decodeURIComponent(location.hash.slice(1)) || 'inicio' } catch {}
   const seccion = ruta.startsWith('aula/') ? 'inicio' : ruta
   document.querySelectorAll('nav a').forEach(a => {
     const on = a.hash === '#' + seccion
@@ -715,7 +717,9 @@ let tamaño = 0
 window.addEventListener('resize', () => { clearTimeout(tamaño); tamaño = setTimeout(() => redibujar && redibujar(), 150) })
 setInterval(() => {
   const r = location.hash.slice(1) || 'inicio'
-  if (document.visibilityState === 'visible' && !['informes', 'info'].includes(r)) mostrar()
+  const ocupado = document.activeElement && document.activeElement.matches('input[type=search]') ||
+    !!vista.querySelector('details:not(.avisos)[open]')
+  if (document.visibilityState === 'visible' && !['informes', 'info'].includes(r) && !ocupado) mostrar()
 }, REFRESCO_MS)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (location.hash.slice(1) || 'inicio') === 'inicio') mostrar() })
 mostrar()

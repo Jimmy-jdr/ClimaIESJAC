@@ -31,6 +31,17 @@ update public.dispositivos set zona = 'Edificio ELE · Planta superior' where au
 
 Las aulas sin zona aparecen en el grupo «Otras aulas».
 
+## Lecturas rechazadas
+
+El servidor no guarda temperaturas fuera de −10…50 °C ni humedades fuera de 0…100 %: casi siempre son fallos del sensor o del cableado. Quedan apuntadas en la tabla `lecturas_rechazadas`. Para verlas, en Supabase → SQL Editor:
+
+```sql
+select aula, temperatura, humedad, motivo, fecha at time zone 'Europe/Madrid' as hora
+from public.lecturas_rechazadas order by fecha desc limit 50;
+```
+
+Si un aula acumula rechazos, revisa su sensor DHT22 y sus cables.
+
 ## Publicar una versión nueva
 
 1. Cambia el número de versión en `app.js` (`VERSION`), en `sw.js` (`VERSION` y los `?v=`) y en los `?v=` de `index.html`.
