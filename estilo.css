@@ -95,3 +95,4 @@ details.avisos ul{padding:0 16px 8px}
 .corto{display:none}@media(max-width:600px){.largo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.corto{display:inline}}
 .tend-tabla{white-space:nowrap}
 .tend-tabla span{font-weight:700}
+.encendido{margin:4px 0 10px;font-size:14px;color:var(--ink)}

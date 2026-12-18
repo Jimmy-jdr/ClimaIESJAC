@@ -22,6 +22,7 @@ async function resumen() {
       temp: f.temperatura,
       temp1h: f.temperatura_1h ?? null,
       pend: f.tendencia ?? null,   // °C por hora (últimas 2 h)
+      rechazos: f.rechazos_24h ?? 0, // lecturas fuera de rango en las últimas 24 h
       hr: f.humedad,
     }))
     try { localStorage.setItem(GUARDADO, JSON.stringify({ cuando: Date.now(), datos })) } catch {}

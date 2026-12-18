@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.5.1'
+const VERSION = '0.6.0'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -117,6 +117,7 @@ function resumenAvisos(avisos) {
 function calcularAvisos(lista) {
   const salida = []
   for (const a of lista) {
+    if (a.rechazos > 0) salida.push({ aula: a.aula, color: 'var(--warn)', texto: 'Revisar sensor: ' + a.rechazos + (a.rechazos === 1 ? ' lectura rechazada' : ' lecturas rechazadas') + ' en 24 h (valores imposibles)', orden: 0.5 })
     if (a.s.n === 2) { salida.push({ aula: a.aula, color: 'var(--bad)', texto: 'Sin señal desde las ' + hora(a.ultima) + ((refEstado || Date.now()) - a.ultima > 864e5 ? ' del ' + fecha(a.ultima) : ''), orden: 0 }); continue }
     if (a.s.n === 3) continue
     if (Number.isFinite(a.temp) && a.temp < AVISO.frio) salida.push({ aula: a.aula, color: '#2c6fd6', texto: 'Frío: ' + num(a.temp) + ' °C (menos de ' + AVISO.frio + ' °C)', orden: 1 })
@@ -334,6 +335,40 @@ function graficas(series, desde, hasta, agregado) {
   dibujos.forEach(d => d())
 }
 
+/* ===== Encendido de la calefacción (hoy) =====
+   Empieza a calentarse cuando la temperatura sube al menos 0,4 °C en 75 min sin bajar del punto de partida.
+   La hora de encendido es el último mínimo antes de esa subida. */
+const ENCENDIDO = { subida: 0.4, ventanaMin: 75 }
+function encendidoHoy(datos) {
+  const hoy = fecha(Date.now())
+  const pts = datos.filter(d => Number.isFinite(d.temp) && fecha(d.t) === hoy)
+  for (let i = 0; i < pts.length; i++) {
+    let ok = false
+    for (let j = i + 1; j < pts.length && pts[j].t - pts[i].t <= ENCENDIDO.ventanaMin * 60e3; j++) {
+      if (pts[j].temp < pts[i].temp) break
+      if (pts[j].temp - pts[i].temp >= ENCENDIDO.subida - 1e-9) { ok = true; break }
+    }
+    if (!ok) continue
+    while (i + 1 < pts.length && pts[i + 1].temp <= pts[i].temp) i++
+    const inicio = pts[i]
+    const llegada = pts.slice(i).find(d => d.temp >= CONFORT.temp[0])
+    const maxima = Math.max(...pts.slice(i).map(d => d.temp))
+    return { inicio, llegada, maxima }
+  }
+  return null
+}
+function textoEncendido(e) {
+  if (!e) return 'Hoy no se ha detectado el encendido de la calefacción.'
+  let t = 'Hoy empezó a calentarse hacia las ' + hora(e.inicio.t) + ' (' + num(e.inicio.temp) + ' °C)'
+  if (e.inicio.temp >= CONFORT.temp[0]) return t + '.'
+  if (e.llegada) return t + ' y llegó a ' + CONFORT.temp[0] + ' °C a las ' + hora(e.llegada.t) + ' (' + duracion(e.llegada.t - e.inicio.t) + ' después).'
+  return t + '; todavía no ha llegado a ' + CONFORT.temp[0] + ' °C (máxima ' + num(e.maxima) + ' °C).'
+}
+function duracion(ms) {
+  const min = Math.round(ms / 60000)
+  return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '')
+}
+
 /* ===== Tendencia en la tabla: pendiente de las 2 h anteriores a cada lectura (°C/h) ===== */
 function pendientes(datos, agregado) {
   const pts = datos.filter(d => Number.isFinite(d.temp))
@@ -376,13 +411,18 @@ function enlazarControles(id) {
 
 async function detalle(id, aula) {
   const hasta = Date.now(), desde = hasta - periodo * 3600e3
-  const [s] = await Promise.all([serie(aula, periodo), obtenerResumen().catch(() => null)])
+  // Para el encendido de hoy hacen falta las lecturas individuales desde medianoche
+  const necesitaHoy = periodo !== 24 && periodo !== 48
+  const [s, , hoyS] = await Promise.all([serie(aula, periodo), obtenerResumen().catch(() => null), necesitaHoy ? serie(aula, 24).catch(() => null) : null])
+  const encendido = encendidoHoy((hoyS || s).datos)
   if (id !== turno) return
   const info = ultimoResumen.find(a => a.aula === aula)
   const est = info ? situacion(info) : { n: 3, texto: 'Sin datos' }
   const actual = info && est.n < 2 ? info : null
   vista.innerHTML = '<a href="#inicio">‹ Aulas</a><div class="titulo-aula"><h1>Aula ' + esc(aula) + '</h1><button type="button" id="compartir">Compartir</button></div>' +
     '<p class="sub">' + (info && info.ultima ? 'Última lectura · ' + fecha(info.ultima) + ' ' + hora(info.ultima) + ' (' + hace((refEstado || Date.now()) - info.ultima) + ')' + (est.texto ? ' · ' + est.texto : '') : 'Sin lecturas todavía') + '</p>' +
+    '<p class="encendido">🔥 ' + textoEncendido(encendido) + '</p>' +
+    (info && info.rechazos > 0 ? '<p class="aviso">Revisar sensor: ' + info.rechazos + (info.rechazos === 1 ? ' lectura rechazada' : ' lecturas rechazadas') + ' en las últimas 24 h por valores imposibles.</p>' : '') +
     '<div class="pair"><div class="card">Temperatura<b>' + (actual ? num(actual.temp) + ' °C' : '—') + '</b>' + (actual && datosTendencia(actual) ? '<small>' + datosTendencia(actual).flecha + ' ' + datosTendencia(actual).texto + '</small>' : '') + '</div><div class="card">Humedad<b>' + (actual ? num(actual.hr, 0) + ' %' : '—') + '</b></div></div>' +
     controlesPeriodo() + '<div class="charts"></div>' +
     '<details><summary>Ver los datos en tabla</summary><div class="scroll"></div></details>'
@@ -602,6 +642,26 @@ async function generarExcel(mes) {
     return h
   }
   const res = hoja('Resumen', ['Aula', 'Lecturas', 'Mín. °C', 'Máx. °C', 'Media °C', 'Mín. HR %', 'Máx. HR %', 'Media HR %'], [10, 10])
+  // Ranking en horario del centro (lunes a viernes, 8:30–22:00), de más fría a más cálida
+  const enHorario = x => {
+    const dia = x.reloj.getUTCDay(), min = x.reloj.getUTCHours() * 60 + x.reloj.getUTCMinutes()
+    return dia >= 1 && dia <= 5 && min >= HORARIO.desde && min < HORARIO.hasta && Number.isFinite(x.temp)
+  }
+  const ranking = aulas.map(a => {
+    const v = porAula.get(a).filter(enHorario).map(x => x.temp)
+    if (!v.length) return null
+    const media = v.reduce((s, x) => s + x, 0) / v.length
+    const zona = (ultimoResumen.find(r => r.aula === a) || {}).zona || ''
+    return { a, zona, media, min: Math.min(...v), max: Math.max(...v), n: v.length,
+      confort: v.filter(x => x >= CONFORT.temp[0] && x <= CONFORT.temp[1]).length / v.length,
+      frio: v.filter(x => x < CONFORT.temp[0]).length / v.length }
+  }).filter(Boolean).sort((x, y) => x.media - y.media)
+  const rk = hoja('Ranking horario', ['Puesto', 'Aula', 'Planta', 'Media °C', 'Mín. °C', 'Máx. °C', '% en confort (21–25 °C)', '% por debajo de 21 °C', 'Lecturas'], [8, 9, 34, 10, 10, 10, 22, 22, 10])
+  ranking.forEach((r, i) => rk.addRow([i + 1, r.a, r.zona, +r.media.toFixed(1), r.min, r.max, r.confort, r.frio, r.n]))
+  for (const c of [4, 5, 6]) rk.getColumn(c).numFmt = '0.0'
+  for (const c of [7, 8]) rk.getColumn(c).numFmt = '0%'
+  rk.addRow([])
+  rk.addRow(['Solo lecturas en horario del centro: de lunes a viernes, de 8:30 a 22:00. Ordenadas de más fría a más cálida.'])
   for (const a of aulas) {
     const d = porAula.get(a)
     res.addRow([a, d.length, ...estadisticas(d.map(x => x.temp)), ...estadisticas(d.map(x => x.hr))])
@@ -631,7 +691,7 @@ async function informes(id) {
   if (!lista.length) { vista.querySelector('.card').innerHTML = '<p class="vacio">Todavía no hay meses con datos.</p>'; return }
   vista.querySelector('.card').innerHTML = '<label for="mes">Mes</label> <select id="mes">' +
     lista.map((m, i) => '<option value="' + esc(m.mes) + '">' + nombreMes(m.mes) + (m.archivado ? '' : i === 0 ? ' (en curso)' : '') + '</option>').join('') + '</select>' +
-    '<p class="sub">El Excel trae una hoja de resumen y una hoja por aula. El CSV reúne todas las aulas en una tabla y se abre con Excel.</p>' +
+    '<p class="sub">El Excel trae una hoja de resumen, un ranking de aulas en horario del centro (de la más fría a la más cálida) y una hoja por aula. El CSV reúne todas las aulas en una tabla y se abre con Excel.</p>' +
     '<button type="button" class="btn" id="xlsx">↓ Descargar Excel</button><a class="btn sec" id="csv" href="#" download>↓ Descargar CSV</a><p role="status" class="sub"></p>'
   const sel = vista.querySelector('#mes'), csv = vista.querySelector('#csv'), estado = vista.querySelector('[role=status]')
   const enlazar = () => { csv.href = enlaceCSV(sel.value); csv.download = 'Clima-JAC-' + sel.value + '.csv' }
@@ -661,7 +721,8 @@ function info() {
     '<span class="dot" style="background:var(--bad)"></span>Sin señal: más de ' + MIN_SIN_SENAL + ' min.</p>' +
     '<p><strong>Tendencia</strong>: la flecha junto a la temperatura indica si está subiendo (↑), bajando (↓) o estable (→). Se calcula con todas las lecturas de las últimas 2 horas; se considera estable si cambia menos de 0,15 °C por hora.</p>' +
     '<p><strong>Horario del centro</strong>: al marcar «Mostrar confort y horario del centro», las gráficas sombrean de 8:30 a 22:00 de lunes a viernes.</p>' +
-    '<p><strong>Avisos</strong> (en la pantalla de aulas): aula sin señal, frío por debajo de ' + AVISO.frio + ' °C, calor por encima de ' + AVISO.calor + ' °C, aire seco por debajo del ' + AVISO.seco + ' % o humedad por encima del ' + AVISO.humedo + ' %, según la última lectura.</p>' +
+    '<p><strong>Encendido de la calefacción</strong> (en la ficha de cada aula): hora a la que la temperatura empezó a subir hoy (al menos 0,4 °C en 75 min) y cuándo llegó a 21 °C.</p>' +
+    '<p><strong>Avisos</strong> (en la pantalla de aulas): sensor que envía valores imposibles (revisar), aula sin señal, frío por debajo de ' + AVISO.frio + ' °C, calor por encima de ' + AVISO.calor + ' °C, aire seco por debajo del ' + AVISO.seco + ' % o humedad por encima del ' + AVISO.humedo + ' %, según la última lectura.</p>' +
     '<p><strong>Mapa de calor</strong> (en Comparar): medias horarias de todas las aulas, agrupadas por planta. En temperatura, el azul es más frío y el naranja más cálido que 23 °C.</p>' +
     '<p>En 1 semana y 1 mes las gráficas muestran medias horarias. El rango orientativo de confort (21–25 °C y 40–60 % de humedad) resume las referencias del RITE; no es un límite legal.</p>' +
     '<p class="sub">Excel generado con ExcelJS (licencia MIT).</p></div>'
