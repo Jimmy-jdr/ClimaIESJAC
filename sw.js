@@ -1,10 +1,10 @@
 // Service worker de Clima de las aulas.
 // Al publicar una versión nueva, cambia VERSION: así se descarga todo de nuevo.
-const VERSION = '0.5.0'
+const VERSION = '0.5.1'
 const PREFIJO = 'climajac-'
 const CACHE = PREFIJO + VERSION
 const ARCHIVOS = [
-  './', 'index.html', 'estilo.css?v=0.5.0', 'datos.js?v=0.5.0', 'app.js?v=0.5.0',
+  './', 'index.html', 'estilo.css?v=0.5.1', 'datos.js?v=0.5.1', 'app.js?v=0.5.1',
   'manifest.webmanifest', 'ies.png',
   'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-maskable-512.png',
   'iconos/apple-touch-icon.png', 'iconos/favicon.png',

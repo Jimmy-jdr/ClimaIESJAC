@@ -26,7 +26,7 @@ button.active,.btn{background:var(--blue);color:#fff;border-color:var(--blue);fo
 .btn.sec{background:var(--paper);color:var(--blue-ink);border-color:var(--line)}
 .card,details{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:16px;margin:12px 0;min-width:0}
 .list{padding:0;overflow:hidden}
-.entry{display:grid;grid-template-columns:1fr 1fr 44px .9fr 1.2fr 14px;align-items:center;padding:14px 15px;color:var(--ink);border-bottom:1px solid var(--line);text-decoration:none;font-weight:400}
+.entry{display:grid;grid-template-columns:1fr 1fr 110px 1fr 1.2fr 14px;column-gap:16px;align-items:center;padding:14px 15px;color:var(--ink);border-bottom:1px solid var(--line);text-decoration:none;font-weight:400}
 .entry:last-child{border-bottom:0}
 a.entry:hover{background:#5889ff13}
 .entry.cab-lista{color:var(--muted);font-size:13px;font-weight:600;padding-block:10px}
@@ -54,7 +54,7 @@ th{position:sticky;top:0;background:var(--paper)}
 @media(max-width:600px){
   .cab,main{padding:12px}.cab img{width:108px}
   nav{font-size:14px;padding:0 8px}
-  .entry{font-size:14px;padding:14px 8px;grid-template-columns:.9fr 1.05fr 34px .8fr 1.15fr 8px}
+  .entry{font-size:14px;padding:14px 8px;grid-template-columns:.9fr 1.05fr 34px .8fr 1.15fr 8px;column-gap:0}
   .entry strong{font-size:17px}.entry small{font-size:12px}.entry.cab-lista{font-size:12px}
   .row{gap:6px}.row input{width:46%}.row select{width:51%}
   .pair{gap:8px}.pair .card{padding:12px}
@@ -93,3 +93,5 @@ details.avisos ul{padding:0 16px 8px}
 .pair{align-items:stretch}.pair small{display:block;margin-top:2px}
 @media(max-width:600px){.entry.cab-lista{font-size:11px}.entry .col-hr{padding-left:6px}.entry.cab-lista .col-hr{padding-left:8px}}
 .corto{display:none}@media(max-width:600px){.largo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.corto{display:inline}}
+.tend-tabla{white-space:nowrap}
+.tend-tabla span{font-weight:700}

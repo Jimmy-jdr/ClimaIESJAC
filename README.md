@@ -26,7 +26,7 @@ Cada aula tiene una estación con un ESP32 y un sensor DHT22 que envía una lect
 En Supabase → SQL Editor:
 
 ```sql
-update public.dispositivos set zona = 'Edificio ELE · Planta superior' where aula = '15-E';
+update public.dispositivos set zona = 'Edificio ELE · Planta alta' where aula = '15-E';
 ```
 
 Las aulas sin zona aparecen en el grupo «Otras aulas».

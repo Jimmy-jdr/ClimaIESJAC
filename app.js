@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.5.0'
+const VERSION = '0.5.1'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -170,7 +170,7 @@ async function inicio(id) {
       const zonas = [...grupos.keys()].sort((a, b) => (a === SIN_ZONA) - (b === SIN_ZONA) || a.localeCompare(b, 'es'))
       cuerpo = zonas.map(z => '<div class="zona">' + esc(z) + '</div>' + grupos.get(z).map(fila).join('')).join('')
     } else cuerpo = visibles.map(fila).join('')
-    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span class="col-tend" title="Tendencia de las últimas 2 h">Tend.</span><span class="col-hr"><span class="largo">Humedad</span><span class="corto" aria-hidden="true">Hum.</span></span><span>Lectura</span></div>' + cuerpo
+    caja.innerHTML = '<div class="entry cab-lista"><span>Aula</span><span>Temp.</span><span class="col-tend" title="Tendencia de las últimas 2 h"><span class="largo">Tendencia</span><span class="corto" aria-hidden="true">Tend.</span></span><span class="col-hr"><span class="largo">Humedad</span><span class="corto" aria-hidden="true">Hum.</span></span><span>Lectura</span></div>' + cuerpo
   }
   const input = vista.querySelector('input'), select = vista.querySelector('select')
   input.value = filtro; select.value = orden
@@ -334,6 +334,34 @@ function graficas(series, desde, hasta, agregado) {
   dibujos.forEach(d => d())
 }
 
+/* ===== Tendencia en la tabla: pendiente de las 2 h anteriores a cada lectura (°C/h) ===== */
+function pendientes(datos, agregado) {
+  const pts = datos.filter(d => Number.isFinite(d.temp))
+  const minimo = agregado ? 3 : 4, ventana = 2 * 3600e3
+  const salida = new Map()
+  let ini = 0
+  for (let i = 0; i < pts.length; i++) {
+    while (pts[i].t - pts[ini].t > ventana) ini++
+    const n = i - ini + 1
+    if (n < minimo) continue
+    let sx = 0, sy = 0, sxx = 0, sxy = 0
+    for (let j = ini; j <= i; j++) {
+      const xh = (pts[j].t - pts[i].t) / 3600e3, yv = pts[j].temp
+      sx += xh; sy += yv; sxx += xh * xh; sxy += xh * yv
+    }
+    const den = n * sxx - sx * sx
+    if (den > 0) salida.set(pts[i].t, (n * sxy - sx * sy) / den)
+  }
+  return salida
+}
+function celdaTendencia(p) {
+  if (!Number.isFinite(p)) return '<td class="tend-tabla">—</td>'
+  const t = datosTendencia({ pend: p })
+  const r = Math.round(p * 10) / 10
+  const signo = r > 0 ? '+' : r < 0 ? '−' : ''
+  return '<td class="tend-tabla"><span style="color:' + t.color + '">' + t.flecha + '</span> ' + signo + num(Math.abs(p)) + ' °C/h</td>'
+}
+
 /* ===== Detalle de un aula y comparativa ===== */
 function controlesPeriodo() {
   return '<div class="period" role="group" aria-label="Periodo">' + Object.entries(PERIODOS).map(([p, t]) =>
@@ -366,10 +394,12 @@ async function detalle(id, aula) {
     graficas({ temp: [{ ...s, color: '#eb6417' }], hr: [{ ...s, color: '#2783ee' }] }, desde, hasta, s.agregado)
   }
   redibujar()
+  const pend = pendientes(s.datos, s.agregado)
   const filas = s.datos.slice(-400).reverse()
   vista.querySelector('.scroll').innerHTML = filas.length
-    ? '<table><thead><tr><th>' + (s.agregado ? 'Hora (media horaria)' : 'Fecha y hora') + '</th><th>°C</th><th>HR %</th></tr></thead><tbody>' +
-      filas.map(d => '<tr><td>' + fecha(d.t) + ' ' + hora(d.t) + '</td><td>' + num(d.temp) + '</td><td>' + num(d.hr, 0) + '</td></tr>').join('') + '</tbody></table>'
+    ? '<p class="sub">Tendencia: cuánto sube (+) o baja (−) la temperatura por hora, calculada con las lecturas de las 2 horas anteriores. Por debajo de ' + num(TENDENCIA_MIN, 2) + ' °C/h se considera estable (→).</p>' +
+      '<table><thead><tr><th>' + (s.agregado ? 'Hora (media horaria)' : 'Fecha y hora') + '</th><th>°C</th><th>Tendencia</th><th>HR %</th></tr></thead><tbody>' +
+      filas.map(d => '<tr><td>' + fecha(d.t) + ' ' + hora(d.t) + '</td><td>' + num(d.temp) + '</td>' + celdaTendencia(pend.get(d.t)) + '<td>' + num(d.hr, 0) + '</td></tr>').join('') + '</tbody></table>'
     : '<p class="vacio">Sin lecturas en este periodo.</p>'
 }
 
