@@ -96,3 +96,6 @@ details.avisos ul{padding:0 16px 8px}
 .tend-tabla{white-space:nowrap}
 .tend-tabla span{font-weight:700}
 .encendido{margin:4px 0 10px;font-size:14px;color:var(--ink)}
+/* Tabla de datos: columnas centradas con su título */
+.scroll td,.scroll th{text-align:center}
+.scroll td:first-child,.scroll th:first-child{text-align:left}

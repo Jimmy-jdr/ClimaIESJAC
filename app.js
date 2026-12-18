@@ -1,5 +1,5 @@
 'use strict'
-const VERSION = '0.6.0'
+const VERSION = '0.6.1'
 const ZONA = 'Europe/Madrid'
 
 /* ===== Ajustes ===== */
@@ -369,32 +369,21 @@ function duracion(ms) {
   return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '')
 }
 
-/* ===== Tendencia en la tabla: pendiente de las 2 h anteriores a cada lectura (°C/h) ===== */
-function pendientes(datos, agregado) {
+/* ===== Tendencia en la tabla: diferencia con la lectura anterior (°C) ===== */
+function diferencias(datos, agregado) {
   const pts = datos.filter(d => Number.isFinite(d.temp))
-  const minimo = agregado ? 3 : 4, ventana = 2 * 3600e3
+  const hueco = agregado ? 2.5 * 3600e3 : 40 * 60e3   // si falta una lectura, no se compara
   const salida = new Map()
-  let ini = 0
-  for (let i = 0; i < pts.length; i++) {
-    while (pts[i].t - pts[ini].t > ventana) ini++
-    const n = i - ini + 1
-    if (n < minimo) continue
-    let sx = 0, sy = 0, sxx = 0, sxy = 0
-    for (let j = ini; j <= i; j++) {
-      const xh = (pts[j].t - pts[i].t) / 3600e3, yv = pts[j].temp
-      sx += xh; sy += yv; sxx += xh * xh; sxy += xh * yv
-    }
-    const den = n * sxx - sx * sx
-    if (den > 0) salida.set(pts[i].t, (n * sxy - sx * sy) / den)
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].t - pts[i - 1].t > hueco) continue
+    salida.set(pts[i].t, Math.round((pts[i].temp - pts[i - 1].temp) * 10) / 10)
   }
   return salida
 }
-function celdaTendencia(p) {
-  if (!Number.isFinite(p)) return '<td class="tend-tabla">—</td>'
-  const t = datosTendencia({ pend: p })
-  const r = Math.round(p * 10) / 10
-  const signo = r > 0 ? '+' : r < 0 ? '−' : ''
-  return '<td class="tend-tabla"><span style="color:' + t.color + '">' + t.flecha + '</span> ' + signo + num(Math.abs(p)) + ' °C/h</td>'
+function celdaTendencia(d) {
+  if (!Number.isFinite(d)) return '<td class="tend-tabla">—</td>'
+  const t = d > 0 ? { flecha: '↑', color: '#e0541a', signo: '+' } : d < 0 ? { flecha: '↓', color: '#2c6fd6', signo: '−' } : { flecha: '→', color: 'var(--muted)', signo: '' }
+  return '<td class="tend-tabla"><span style="color:' + t.color + '">' + t.flecha + '</span> ' + t.signo + num(Math.abs(d)) + ' °C</td>'
 }
 
 /* ===== Detalle de un aula y comparativa ===== */
@@ -434,12 +423,12 @@ async function detalle(id, aula) {
     graficas({ temp: [{ ...s, color: '#eb6417' }], hr: [{ ...s, color: '#2783ee' }] }, desde, hasta, s.agregado)
   }
   redibujar()
-  const pend = pendientes(s.datos, s.agregado)
+  const dif = diferencias(s.datos, s.agregado)
   const filas = s.datos.slice(-400).reverse()
   vista.querySelector('.scroll').innerHTML = filas.length
-    ? '<p class="sub">Tendencia: cuánto sube (+) o baja (−) la temperatura por hora, calculada con las lecturas de las 2 horas anteriores. Por debajo de ' + num(TENDENCIA_MIN, 2) + ' °C/h se considera estable (→).</p>' +
+    ? '<p class="sub">Tendencia: cuánto ha subido (↑ +) o bajado (↓ −) la temperatura respecto a la ' + (s.agregado ? 'hora anterior' : 'lectura anterior') + '.</p>' +
       '<table><thead><tr><th>' + (s.agregado ? 'Hora (media horaria)' : 'Fecha y hora') + '</th><th>°C</th><th>Tendencia</th><th>HR %</th></tr></thead><tbody>' +
-      filas.map(d => '<tr><td>' + fecha(d.t) + ' ' + hora(d.t) + '</td><td>' + num(d.temp) + '</td>' + celdaTendencia(pend.get(d.t)) + '<td>' + num(d.hr, 0) + '</td></tr>').join('') + '</tbody></table>'
+      filas.map(d => '<tr><td>' + fecha(d.t) + ' ' + hora(d.t) + '</td><td>' + num(d.temp) + '</td>' + celdaTendencia(dif.get(d.t)) + '<td>' + num(d.hr, 0) + '</td></tr>').join('') + '</tbody></table>'
     : '<p class="vacio">Sin lecturas en este periodo.</p>'
 }
 
